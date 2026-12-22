@@ -186,7 +186,8 @@
 
 % 6. Centralità del Sottografo Esponenziale (Exponential Subgraph Centrality):
 %    Questa forma di centralità si basa sull'idea che l'importanza di un nodo 
-%    può essere determinata dal numero di sottografi esponenziali in cui è coinvolto.
+%    può essere determinata dai cammini chiusi che partono da lui e tornano a lui: 
+%    un cammino di lunghezza k pesa 1/k!, quindi contano di più quelli corti.
 %    Concettualmente, ciò richiederebbe il calcolo dell'esponenziale della matrice 
 %    di adiacenza, un compito computazionalmente impegnativo.
 
@@ -233,8 +234,9 @@
 %    Il calcolo si basa sull'inversione della matrice (I - αA), dove I è la 
 %    matrice identità, A è la matrice di adiacenza della rete, e α è un 
 %    parametro che determina l'importanza relativa dei percorsi a diverse 
-%    distanze. Un valore di α piccolo dà più peso ai percorsi più lunghi, 
-%    mentre un valore più alto enfatizza i collegamenti diretti.
+%    distanze: un percorso di lunghezza k pesa α^k. Un valore di α piccolo 
+%    enfatizza i collegamenti diretti, mentre un valore più alto dà più peso 
+%    ai percorsi più lunghi.
 %    Limitazioni:
 %    - Richiede l'inversione della matrice (I - αA), che può essere dispendiosa e soggetta a errori numerici.
 %    - Potrebbe non riflettere accuratamente l'importanza dei nodi in reti con strutture topologiche complesse.
@@ -250,7 +252,7 @@
 %
 %    Il calcolo della Centralità di Katz si basa sull'utilizzo di un parametro alpha (α), 
 %    che modula l'importanza attribuita ai percorsi di diverse lunghezze. 
-%    Un valore più basso di α dà maggiore importanza ai collegamenti indiretti.
+%    Un valore più basso di α dà maggiore importanza ai collegamenti diretti.
 %
 % Due Metodi per il Calcolo della Centralità di Katz:
 % - Metodo Lineare:
@@ -266,6 +268,8 @@
 %   dimensioni con una struttura complessa e molte connessioni, poiché cattura in modo più accurato l'influenza 
 %   di percorsi lunghi e complessi. Tuttavia, può essere più lento e soggetto a problemi numerici come overflow
 %   o imprecisioni nei calcoli degli esponenziali di matrici di grandi dimensioni.
+%   Attenzione: qui un percorso di lunghezza k pesa 1/k! invece di α^k, quindi è un indice diverso 
+%   da quello di Katz e a volte l'ordine dei nodi può cambiare.
 %    Limitazioni:
 %    - Computazionalmente intensiva per reti di grandi dimensioni, specialmente con il metodo 'expm'.
 %    - Può essere influenzata da nodi ad alto grado che non sono centrali per il flusso di informazioni.
@@ -280,19 +284,20 @@
 
 %    - Broadcast Centrality: 
 %      Si calcola costruendo una matrice a blocchi (tensore) dove ogni blocco
-%      rappresenta la matrice di adiacenza in un determinato istante temporale. 
-%      La formula utilizzata è: B = [A1, 0, ..., 0; 0, A2, ..., 0; ...; 0, ..., 0, An],
-%      dove Ai rappresenta la matrice di adiacenza all'istante i. La centralità 
-%      broadcast di un nodo è data dalla somma dei valori nelle righe corrispondenti 
-%      di questa matrice a blocchi, riflettendo la sua capacità di influenzare altri nodi.
+%      sulla diagonale rappresenta la matrice di adiacenza in un determinato istante temporale. 
+%      La formula utilizzata è: B = [αA1, I, ..., 0; 0, αA2, ..., 0; ...; 0, ..., 0, αAn],
+%      dove Ai rappresenta la matrice di adiacenza all'istante i e le identità I, sopra 
+%      la diagonale, collegano ogni istante al successivo. Si risolve (I - B)x = [0; ...; 0; 1]
+%      e la centralità broadcast è il primo blocco di x, cioè la somma delle righe di 
+%      (I - αA1)^-1 * ... * (I - αAn)^-1, riflettendo la capacità di un nodo di influenzare altri nodi.
 
 %    - Receive Centrality: 
 %      Simile al calcolo della broadcast centrality, ma in questo caso, si considera
 %      la capacità di un nodo di ricevere informazioni. La matrice a blocchi è 
-%      costruita invertendo l'ordine dei blocchi rispetto al caso broadcast.
-%      La formula utilizzata è: B = [0, ..., 0, An; 0, ..., An-1, 0; ...; A1, 0, ..., 0].
-%      La centralità receive è calcolata sommando i valori nelle colonne corrispondenti 
-%      del nodo in questione nella matrice a blocchi.
+%      costruita con le identità sotto la diagonale invece che sopra.
+%      La formula utilizzata è: B = [αA1, 0, ..., 0; I, αA2, ..., 0; ...; 0, ..., I, αAn].
+%      Si risolve (I - B)x = [1; 0; ...; 0] e la centralità receive è l'ultimo blocco di x,
+%      cioè la somma delle colonne dello stesso prodotto (vale se le matrici Ai sono simmetriche).
 
 %    In entrambi i casi, il calcolo richiede la costruzione di una matrice a blocchi
 %    che rappresenta la rete in diversi momenti temporali, connessa in modo 
@@ -325,7 +330,7 @@ if strcmpi(connectGraph, 'Si') || strcmpi(connectGraph, 'si') || strcmp(connectG
 else
     % Se l'utente non desidera un grafo connesso, si sceglie un valore di m inferiore,
     % mantenendo un numero di archi che non garantisce la connettività.
-    m_erdrey = randi([10, 199]);
+    m_erdrey = randi([10, min(199, n*(n-1)/2)]); % mai più archi di quanti ne possano esistere
     %m_erdrey = 3; %ceil(n); 
 end
     A = erdrey(n, m_erdrey);
@@ -352,14 +357,14 @@ while true
         'Degree', 'Closeness', 'Betweenness', 'Eigenvector', 'PageRank', ...
         'Exp Subgraph', 'Resolvent', 'Katz', 'Temp Net', 'Color Plots', 'Esci');
 
-    if choice == 11
-        break; % Uscita dal ciclo se l'utente sceglie 'Esci'
+    if choice == 11 || choice == 0
+        break; % Uscita dal ciclo se l'utente sceglie 'Esci' o chiude il menu
     end
 
     % Richiesta del numero di nodi importanti
     m = input('Inserisci il numero di nodi importanti da identificare: ');
-    while m > numnodes(G)
-        fprintf('Il numero inserito è maggiore del numero totale di nodi (%d). Riprova.\n', numnodes(G));
+    while ~isscalar(m) || m < 1 || m > numnodes(G) || m ~= floor(m)
+        fprintf('Numero non valido. Deve essere un intero compreso tra 1 e %d. Riprova.\n', numnodes(G));
         m = input('Inserisci il numero di nodi importanti da identificare: ');
     end
 
@@ -372,57 +377,75 @@ while true
     if choice <= 5
         centralityTypes = {'degree', 'closeness', 'betweenness', 'eigenvector', 'pagerank'};
         %tic
-        centrality = centrality(G, centralityTypes{choice});
+        centr = centrality(G, centralityTypes{choice}); % centr e non centrality, altrimenti copre la funzione
         %toc; % Termina il monitoraggio del tempo
         %fprintf('Tempo impiegato per %s centrality: %f secondi.\n', centralityTypes{choice}, toc);
-       [sortedValues, sortedIndices] = sort(centrality, 'descend');
+       [sortedValues, sortedIndices] = sort(centr, 'descend');
         topIndices = sortedIndices(1:m);
         topValues = sortedValues(1:m);
     elseif choice == 9
-        close all;
-        fprintf('Numero di "fette" temporali (%d).\n', M);
-        n_temp = 10; % Dimensione fissa per le matrici di adiacenza temporali
-        T_net = zeros(n_temp, n_temp, M); % Inizializzazione del tensore T_net
-        
-        for k = 1:M
-            A_net = erdrey(n_temp, 9); % Generazione della matrice di dimensione n_temp
-            A_net = A_net * A_net'; % Rendiamo la matrice simmetrica
-            T_net(:,:,k) = A_net;
-        end
+    close all;
+    fprintf('Numero di "fette" temporali (%d).\n', M);
+    n_temp = 10; % Dimensione fissa per le matrici di adiacenza temporali
+    T_net = zeros(n_temp, n_temp, M); % Inizializzazione del tensore T_net
+    
+    for k = 1:M
+        %A_net = smallw(n_temp, 2, 0.1);
+        A_net = erdrey(n_temp,9);
+        % erdrey dà già una matrice simmetrica. Con il prodotto l'elemento (i,j) diventa il numero di
+        % vicini in comune tra i e j: la rete diventa quella dei cammini di lunghezza 2, con i pesi.
+        A_net = A_net * A_net'; % Rete dei vicini in comune (simmetrica)
+        %A_net = full(A_net); % Alternativa: rete originale, solo collegamenti diretti (commentare la riga sopra)
+        A_net = A_net - diag(diag(A_net)); % Eliminare i self-loop
+        T_net(:, :, k) = A_net;
+    end
 
-         % Chiede all'utente di inserire un numero di nodi tra 2 e 9
-        m_temp_net = input('Inserisci il numero di nodi importanti da identificare (tra 2 e 9): ');
-        while m_temp_net < 2 || m_temp_net > 9
-            fprintf('Numero non valido. Inserisci un numero tra 2 e 9.\n');
-            m_temp_net = input('Inserisci il numero di nodi importanti da identificare (tra 2 e 9): ');
-        end
-        % Calcola e mostra i nodi di centralità
+    % Chiede all'utente di inserire l'indice massimo delle fette da visualizzare
+    indice_massimo = input('Inserisci l''indice massimo delle fette da visualizzare: ');
+
+    % Verifica che l'indice inserito sia valido
+    while ~isscalar(indice_massimo) || indice_massimo < 1 || indice_massimo > M || indice_massimo ~= floor(indice_massimo)
+        fprintf('Indice non valido. L''indice deve essere compreso tra 1 e %d.\n', M);
+        indice_massimo = input('Inserisci l''indice massimo delle fette da visualizzare: ');
+    end
+
+    % Genera automaticamente gli indici delle fette da visualizzare
+    indici_fette = 1:indice_massimo;
+
+    % Calcolo e visualizzazione dei nodi di centralità per le fette selezionate
+    centralityType = input('Scegli il tipo di centralità (broadcast/receive): ', 's');
+    while ~strcmp(centralityType, 'broadcast') && ~strcmp(centralityType, 'receive')
+        disp('Scelta non valida. Per favore scrivi broadcast oppure receive.');
         centralityType = input('Scegli il tipo di centralità (broadcast/receive): ', 's');
-        [topIndices, topValues] = temp_net(T_net, m, centralityType);
+    end
+    m_temp_net = min(m, n_temp); % le reti temporali hanno solo n_temp nodi
+    [topIndices, topValues] = temp_net(T_net, m_temp_net, centralityType);
+    
+    % Calcola il numero di subplot per riga in base alle fette selezionate
+    numSubplotsPerRow = ceil(sqrt(indice_massimo));
+    figure; % Crea una nuova figura
+    
+    for idx = 1:indice_massimo
+        k = indici_fette(idx);
+        A_net = T_net(:, :, k); % Estrai la matrice di adiacenza per la fetta selezionata
+        G_net = graph(A_net); % Crea il grafo per la fetta selezionata
         
-        % Visualizzazione multipla delle fette temporali
-        numSubplotsPerRow = ceil(sqrt(M)); % Calcola il numero di subplot per riga
-        figure; % Crea una nuova figura
+        subplot(numSubplotsPerRow, numSubplotsPerRow, idx); % Adatta il subplot alla selezione
+        p = plot(G_net, 'Layout', 'force'); % Visualizza il grafo
+        title(sprintf('Fetta Temporale %d', k)); % Aggiungi un titolo al subplot
         
-        for k = 1:M
-            A_net = T_net(:,:,k); % Estrai la k-esima matrice di adiacenza
-            G_net = graph(A_net); % Crea il grafo per la k-esima fetta temporale
-            
-            subplot(numSubplotsPerRow, numSubplotsPerRow, k); % Crea un subplot per la k-esima fetta
-            p = plot(G_net, 'Layout', 'force'); % Visualizza il grafo
-            title(sprintf('Fetta Temporale %d', k)); % Aggiungi un titolo al subplot
-            
-            % Evidenzia i nodi importanti
-            highlight(p, topIndices, 'NodeColor', 'r', 'MarkerSize', 10);
-        end
-        
-        sgtitle('Visualizzazione Multipla delle Fette Temporali con Nodi Evidenziati'); % Titolo generale
-        
-        fprintf('Top %d nodi per l''indice di centralità scelto:\n', m);
-        for i = 1:m
-            fprintf('Indice %d: Centralità = %f\n', topIndices(i), topValues(i));
-        end
-        break;
+        % Evidenzia i nodi importanti
+        highlight(p, topIndices, 'NodeColor', 'r', 'MarkerSize', 10);
+    end
+    
+    sgtitle('Visualizzazione delle Fette Temporali fino all''Indice Selezionato con Nodi Evidenziati'); % Titolo generale
+    
+    fprintf('Top %d nodi per l''indice di centralità scelto:\n', m_temp_net);
+    for i = 1:m_temp_net
+        fprintf('Indice %d: Centralità = %f\n', topIndices(i), topValues(i));
+    end
+
+        continue; % Continua il ciclo per tornare al menu principale
 
     else
         switch choice
@@ -435,7 +458,7 @@ while true
                 fprintf('1 - Metodo lineare\n');
                 fprintf('2 - Metodo basato su expm\n');
                 methodChoice = input('Inserisci il numero corrispondente alla tua scelta: ');
-                while methodChoice ~= 1 && methodChoice ~= 2
+                while ~isscalar(methodChoice) || (methodChoice ~= 1 && methodChoice ~= 2)
                     disp('Scelta non valida. Per favore scegli 1 per il metodo lineare o 2 per il metodo basato su expm.');
                     methodChoice = input('Inserisci il numero corrispondente alla tua scelta: ');
                 end
@@ -458,6 +481,7 @@ while true
     end
     
     % Visualizzazione della rete con i nodi colorati in base alla loro centralità
+    clf; % Pulisce la figura, altrimenti dopo i subplot disegna nell'ultimo riquadro
     p = plot(G, 'MarkerSize', 6);
     p.NodeCData = centralitiesForPlot; % Assegna il vettore di centralità ai nodi nel grafico
     colormap jet; % Utilizza una colormap
@@ -489,23 +513,26 @@ function [i, val] = exp_sub_centr(A, m)
             utilde = A * u - alfa * u - betaa * U(:, max(k-1, 1));
             betaa = norm(utilde);
 
+            J(k, k) = alfa;
+            E = expm(J(1:k, 1:k));%Matrice esponenziale e non esponenziale dei coefficienti
+            g0 = g; % Valore dell'iterazione precedente
+            g = E(1, 1); % Centralità del nodo corrente
+
             if betaa < tol
                 break; % Uscita se beta è troppo piccolo
             end
 
+%criterio di cauchy, prendendo risultati di 2 iterazioni successive e vedere se stanno variando, ho convergenza se non stanno variando tanto
+%calcoliamo l'iterazione sucessiva |g-g0|/|g|>tol, la mia flag di rientro sarà |g-g0|>|g|*tol(tolleranza da fissare) 
+            if k > 1 && abs(g - g0) < tol * abs(g)
+                break;
+            end
+
             u = utilde / betaa;
             
-            J(k, k) = alfa;
             if k < n
                 J(k + 1, k) = betaa;
                 J(k, k + 1) = betaa;
-            end
-
-            E = expm(J(1:k, 1:k));%Matrice esponenziale e non esponenziale dei coefficienti
-            g = E(1, 1); % Centralità del nodo corrente
-
-            if k > 1 && abs(g - E(1, 1)) < tol * abs(g)
-                break;
             end
         end
 
@@ -545,8 +572,8 @@ function [i, val] = katz_centr(A, m, method)
         A_shifted = A - mu * eye(n); % Applicazione dello shift.
         
         % Uso della funzione expm per calcolare l'esponenziale della matrice shiftata.
-        % expm è basata su algoritmi che sfruttano i sottospazi di Krylov
-        % per una computazione efficiente e accurata dell'esponenziale di matrice.
+        % expm è basata sull'approssimazione di Padé con scaling and squaring: divide la matrice
+        % per una potenza di 2, ne approssima l'esponenziale e poi eleva più volte al quadrato.
         try
             katzCentrality = expm(A_shifted) * ones(n, 1);
         catch
@@ -622,8 +649,12 @@ tic
         E = [ones(n, 1); zeros((M-1)*n, 1)];  % Per la centralità receive
     end
 
-    xbig = (eye(M*n) - B) \ E;
-    xbig = xbig(1:n);  % Consideriamo solo la prima "fetta" temporale
+    xbig = (eye(M*n) - B) \ E;%risoluzione S.L.
+    if strcmp(centralityType, 'broadcast')
+        xbig = xbig(1:n);  %taglio, prima "fetta" temporale
+    elseif strcmp(centralityType, 'receive')
+        xbig = xbig((M-1)*n + (1:n));  %taglio, ultima "fetta" temporale
+    end
 
     [sortedValues, sortedIndices] = sort(xbig, 'descend');
     i = sortedIndices(1:m);
@@ -639,12 +670,23 @@ function centrality_colors(A, m)
     % Inizia la misura del tempo totale
     total_start_time = tic;
 
-    % Calcolo delle diverse centralità
+    % Calcolo delle diverse centralità, misurando il tempo di ognuna
+    calcTimes = zeros(5, 1);
+    calc_start_time = tic;
     centrDegree = centrality(G, 'degree');
+    calcTimes(1) = toc(calc_start_time);
+    calc_start_time = tic;
     centrCloseness = centrality(G, 'closeness');
+    calcTimes(2) = toc(calc_start_time);
+    calc_start_time = tic;
     centrBetweenness = centrality(G, 'betweenness');
+    calcTimes(3) = toc(calc_start_time);
+    calc_start_time = tic;
     centrEigenvector = centrality(G, 'eigenvector');
+    calcTimes(4) = toc(calc_start_time);
+    calc_start_time = tic;
     centrPageRank = centrality(G, 'pagerank');
+    calcTimes(5) = toc(calc_start_time);
 
     % Inizializza una cell array per memorizzare i risultati
     results = cell(5, 4); % Aggiunta di una colonna per i valori dei nodi migliori
@@ -671,14 +713,15 @@ function centrality_colors(A, m)
         results{subplotIndex, 1} = titleText;
         results{subplotIndex, 2} = topIndices;
         results{subplotIndex, 3} = topValues;
-        results{subplotIndex, 4} = toc(subplot_start_time); % Tempo impiegato per questa centralità
+        results{subplotIndex, 4} = toc(subplot_start_time); % Tempo impiegato per il disegno
         
-        % Stampa il tempo per questa centralità sotto il subplot
+        % Stampa il tempo di calcolo di questa centralità sotto il subplot
         subplot(2, 3, subplotIndex);
-        text(0.5, -0.15, sprintf('Time: %.4f sec', results{subplotIndex, 4}), 'Units', 'normalized', 'HorizontalAlignment', 'center');
+        text(0.5, -0.15, sprintf('Time: %.4f sec', calcTimes(subplotIndex)), 'Units', 'normalized', 'HorizontalAlignment', 'center');
     end
 
     % Plotta e evidenzia i top m nodi per ciascuna centralità
+    clf; % Pulisce la figura dai grafici precedenti
     plotAndHighlight(G, centrDegree, 1, m, 'Degree Centrality');
     plotAndHighlight(G, centrCloseness, 2, m, 'Closeness Centrality');
     plotAndHighlight(G, centrBetweenness, 3, m, 'Betweenness Centrality');
@@ -689,13 +732,13 @@ function centrality_colors(A, m)
     total_end_time = toc(total_start_time);
     fprintf('\nTop %d Nodi per ogni Centralità e Tempo Impiegato:\n', m);
     fprintf('-------------------------------------------------------------\n');
-    fprintf('%-25s %-15s %-15s %-15s\n', 'Centralità', 'Nodi Migliori', 'Tempo (sec)', 'Tempo per Calcolo');
+    fprintf('%-25s %-15s %-15s %-15s\n', 'Centralità', 'Nodi Migliori', 'Tempo Disegno', 'Tempo Calcolo');
     fprintf('-------------------------------------------------------------\n');
     for i = 1:5
         centralityName = results{i, 1};
         topNodes = results{i, 2};
         elapsedTime = results{i, 4};
-        computationTime = toc(total_start_time) - elapsedTime;
+        computationTime = calcTimes(i);
         topNodesStr = strjoin(arrayfun(@num2str, topNodes, 'UniformOutput', false), ', ');
         fprintf('%-25s %-15s %-15.4f %-15.4f\n', centralityName, topNodesStr, elapsedTime, computationTime);
     end
