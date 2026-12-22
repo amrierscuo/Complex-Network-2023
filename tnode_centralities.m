@@ -312,6 +312,32 @@
 %    - Le misure di broadcast e receive centrality possono non catturare pienamente l'importanza dei nodi in momenti diversi.
 
 
+% 10. Reti Multilayer:
+%    Sono reti di reti: ogni strato è una rete a sé, ma ci sono punti in cui gli strati comunicano
+%    (esempio: bus e metro hanno alcune fermate in comune).
+%    - I nodi si ripetono in ogni strato. La matrice a blocchi ha gli strati sulla diagonale e,
+%      fuori, un 1 tra le copie dello stesso nodo quando è attivo in tutti e due gli strati.
+%    - La copia del nodo i nello strato k ha indice i + (k-1)n.
+%    - Qui si calcola Katz sulla matrice a blocchi e ogni nodo somma i valori delle sue copie.
+%      La somma è una scelta fatta qui: non esiste un solo modo di unire gli strati.
+%    - Le reti temporali sono un caso particolare: gli strati sono in ordine di tempo e si può
+%      solo andare avanti.
+
+% 11. Hub e Authority (algoritmo HITS), per reti orientate:
+%    Un buon hub punta a buone authority, una buona authority è puntata da buoni hub.
+%    Con A(i,j) = 1 se l'arco va da i a j: hub = autovettore dominante di A*A',
+%    authority = autovettore dominante di A'*A.
+
+% 12. Vettore di Fiedler (graph partitioning):
+%    Divide i nodi in due gruppi cercando di tagliare pochi archi. Si usa il Laplaciano L = D - A:
+%    il secondo autovalore è la connettività algebrica (zero se la rete non è connessa) e il suo
+%    autovettore ordina i nodi. Il numero di archi tagliati è R = s'*L*s/4, con s = +1 o -1.
+
+% 13. Quadratura di Gauss e Gauss-Radau:
+%    Ogni passo di Lanczos dà una formula di quadratura per l'elemento diagonale di expm(A).
+%    Gauss si avvicina dal basso, Gauss-Radau con il nodo b (maggiore degli autovalori) dall'alto.
+
+
 % -- Comandi utili --
 % Per ulteriori dettagli su ciascun indice, usare il comando `help` seguito dal nome dell'indice.
 % Esempio: `help centrality`, help tnode_centralities.m per visualizzare questi commenti.
@@ -355,10 +381,66 @@ T = zeros(n, n, M);  % Inizializzazione del tensore T
 while true
     choice = menu('Seleziona l''indice di centralità:', ...
         'Degree', 'Closeness', 'Betweenness', 'Eigenvector', 'PageRank', ...
-        'Exp Subgraph', 'Resolvent', 'Katz', 'Temp Net', 'Color Plots', 'Esci');
+        'Exp Subgraph', 'Resolvent', 'Katz', 'Temp Net', 'Color Plots', ...
+        'Multilayer', 'Hub e Authority', 'Fiedler', 'Quadratura', 'Proprietà', 'Esci');
 
-    if choice == 11 || choice == 0
+    if choice == 16 || choice == 0
         break; % Uscita dal ciclo se l'utente sceglie 'Esci' o chiude il menu
+    end
+
+    if choice == 13
+        % Vettore di Fiedler: divide la rete in due gruppi tagliando pochi archi
+        n1 = input('Inserisci il numero di nodi del primo gruppo: ');
+        while ~isscalar(n1) || n1 < 1 || n1 > n-1 || n1 ~= floor(n1)
+            fprintf('Numero non valido. Deve essere un intero compreso tra 1 e %d. Riprova.\n', n-1);
+            n1 = input('Inserisci il numero di nodi del primo gruppo: ');
+        end
+        [gruppo, lambda2, cutSize, ordine] = fiedler_part(A, n1);
+        if max(conncomp(G)) > 1
+            disp('Attenzione: la rete non è connessa, il secondo autovalore del Laplaciano è zero.');
+        end
+        fprintf('Secondo autovalore del Laplaciano: %f\n', abs(lambda2));
+        fprintf('Gruppi di %d e %d nodi, archi tagliati (cut size): %d\n', sum(gruppo), sum(~gruppo), round(cutSize));
+        clf;
+        subplot(1, 2, 1);
+        p = plot(G, 'MarkerSize', 6);
+        p.XData(~gruppo) = p.XData(~gruppo) + 1.3*(max(p.XData) - min(p.XData)); % I due gruppi si disegnano separati
+        highlight(p, find(gruppo), 'NodeColor', 'r');
+        highlight(p, find(~gruppo), 'NodeColor', 'b');
+        [r, c] = find(triu(A));
+        tagliati = gruppo(r) ~= gruppo(c);
+        highlight(p, r(tagliati), c(tagliati), 'EdgeColor', [0.9 0.6 0], 'LineWidth', 2);
+        title('Due gruppi');
+        subplot(1, 2, 2);
+        spy(A(ordine, ordine));
+        title('Adiacenza ordinata');
+        continue;
+    elseif choice == 14
+        % Quadratura: due valori che stringono dal basso e dall'alto quello esatto
+        node = input('Inserisci il nodo da studiare: ');
+        while ~isscalar(node) || node < 1 || node > n || node ~= floor(node)
+            fprintf('Numero non valido. Deve essere un intero compreso tra 1 e %d. Riprova.\n', n);
+            node = input('Inserisci il nodo da studiare: ');
+        end
+        [gauss, radau] = quad_exp(A, node);
+        E = expm(full(A));
+        esatto = E(node, node);
+        fprintf('%-8s %-20s %-20s\n', 'Passo', 'Gauss (sotto)', 'Gauss-Radau (sopra)');
+        for k = 1:length(gauss)
+            fprintf('%-8d %-20.8f %-20.8f\n', k, gauss(k), radau(k));
+        end
+        fprintf('Valore esatto con expm: %.8f\n', esatto);
+        clf;
+        semilogy(1:length(gauss), gauss, 'o-', 1:length(radau), radau, 's-');
+        yline(esatto, '--');
+        legend('Gauss (sotto)', 'Gauss-Radau (sopra)', 'Valore esatto');
+        xlabel('Passi di Lanczos');
+        title(sprintf('Exp Subgraph del nodo %d con la quadratura', node));
+        continue;
+    elseif choice == 15
+        clf;
+        net_props(G, A);
+        continue;
     end
 
     % Richiesta del numero di nodi importanti
@@ -373,6 +455,83 @@ while true
         centrality_colors(A, m); 
         continue; % Continua il ciclo per tornare al menu principale
     end
+    if choice == 11
+        % Rete multilayer: ogni strato è una rete, le copie dei nodi misti sono collegate
+        tipoRete = input('Scegli la rete multilayer (trasporti/casuale): ', 's');
+        while ~strcmp(tipoRete, 'trasporti') && ~strcmp(tipoRete, 'casuale')
+            disp('Scelta non valida. Per favore scrivi trasporti oppure casuale.');
+            tipoRete = input('Scegli la rete multilayer (trasporti/casuale): ', 's');
+        end
+        if strcmp(tipoRete, 'trasporti')
+            % Esempio visto a lezione: 3 fermate e 3 reti di trasporto
+            T_multi = zeros(3, 3, 3);
+            T_multi(:, :, 1) = [0 0 1; 0 0 0; 1 0 0];
+            T_multi(:, :, 2) = [0 1 0; 1 0 0; 0 0 0];
+            T_multi(:, :, 3) = [0 1 0; 1 0 0; 0 0 0];
+            nomiStrati = {'CTM', 'METRO', 'ARST'};
+            nomiNodi = {'Matteotti', 'Repubblica', 'Giotto'};
+        else
+            numStrati = input('Inserisci il numero di strati (da 2 a 6): ');
+            while ~isscalar(numStrati) || numStrati < 2 || numStrati > 6 || numStrati ~= floor(numStrati)
+                disp('Numero non valido. Deve essere un intero compreso tra 2 e 6.');
+                numStrati = input('Inserisci il numero di strati (da 2 a 6): ');
+            end
+            T_multi = zeros(10, 10, numStrati);
+            for k = 1:numStrati
+                T_multi(:, :, k) = full(erdrey(10, 7));
+            end
+            nomiStrati = arrayfun(@(k) sprintf('Strato %d', k), 1:numStrati, 'UniformOutput', false);
+            nomiNodi = arrayfun(@num2str, 1:10, 'UniformOutput', false);
+        end
+        m_multi = min(m, size(T_multi, 1)); % le reti multilayer hanno meno nodi
+        [topIndices, topValues, copie] = multi_net(T_multi, m_multi);
+
+        fprintf('Top %d nodi della rete multilayer (Katz, somma delle copie):\n', m_multi);
+        for i = 1:m_multi
+            fprintf('Nodo %s: Centralità = %f, nei singoli strati: %s\n', nomiNodi{topIndices(i)}, topValues(i), sprintf('%.4f ', copie(topIndices(i), :)));
+        end
+
+        A_multi = multi_adj(T_multi);
+        close all;
+        figure;
+        spy(A_multi);
+        hold on;
+        for k = 1:size(T_multi, 3)-1 % Linee tra un blocco e l'altro
+            xline(k*size(T_multi, 1) + 0.5, ':');
+            yline(k*size(T_multi, 1) + 0.5, ':');
+        end
+        hold off;
+        title('Matrice a blocchi della rete multilayer');
+        esplora_strati(T_multi, A_multi, topIndices, copie, nomiStrati, nomiNodi, 'Strati della rete multilayer');
+        continue;
+    elseif choice == 12
+        % Hub e Authority servono su reti orientate: si dà un verso a caso a ogni arco
+        [r, c] = find(triu(A));
+        scambia = rand(size(r)) < 0.5;
+        partenza = r;
+        partenza(scambia) = c(scambia);
+        arrivo = c;
+        arrivo(scambia) = r(scambia);
+        A_dir = sparse(partenza, arrivo, 1, n, n); % A_dir(i,j) = 1 se l'arco va da i a j
+        G_dir = digraph(A_dir);
+        [iHub, valHub, iAut, valAut] = hits_centr(A_dir, m);
+        fprintf('Top %d hub e authority della rete orientata:\n', m);
+        for i = 1:m
+            fprintf('Hub %d: %f (archi in uscita %d)   Authority %d: %f (archi in entrata %d)\n', ...
+                iHub(i), valHub(i), outdegree(G_dir, iHub(i)), iAut(i), valAut(i), indegree(G_dir, iAut(i)));
+        end
+        clf;
+        subplot(1, 2, 1);
+        p = plot(G_dir);
+        highlight(p, iHub, 'NodeColor', 'r', 'MarkerSize', 8);
+        title('Hub');
+        subplot(1, 2, 2);
+        p = plot(G_dir);
+        highlight(p, iAut, 'NodeColor', 'r', 'MarkerSize', 8);
+        title('Authority');
+        continue;
+    end
+
     % Calcolo dell'indice di centralità
     if choice <= 5
         centralityTypes = {'degree', 'closeness', 'betweenness', 'eigenvector', 'pagerank'};
@@ -440,10 +599,21 @@ while true
     
     sgtitle('Visualizzazione delle Fette Temporali fino all''Indice Selezionato con Nodi Evidenziati'); % Titolo generale
     
+    % Le stesse fette una sopra l'altra: ogni nodo passa solo all'istante successivo
+    B_net = zeros(n_temp*indice_massimo);
+    for k = 1:indice_massimo-1
+        idx = (k-1)*n_temp + (1:n_temp);
+        B_net(idx, idx+n_temp) = eye(n_temp);
+    end
     fprintf('Top %d nodi per l''indice di centralità scelto:\n', m_temp_net);
     for i = 1:m_temp_net
         fprintf('Indice %d: Centralità = %f\n', topIndices(i), topValues(i));
     end
+
+    gradi_net = squeeze(sum(T_net(:, :, indici_fette) > 0, 2)); % Nodi più grandi se hanno più collegamenti
+    esplora_strati(T_net(:, :, indici_fette), B_net, topIndices, gradi_net, ...
+        arrayfun(@(k) sprintf('Istante %d', k), indici_fette, 'UniformOutput', false), ...
+        arrayfun(@num2str, 1:n_temp, 'UniformOutput', false), 'Fette temporali dal basso verso l''alto');
 
         continue; % Continua il ciclo per tornare al menu principale
 
@@ -671,7 +841,7 @@ function centrality_colors(A, m)
     total_start_time = tic;
 
     % Calcolo delle diverse centralità, misurando il tempo di ognuna
-    calcTimes = zeros(5, 1);
+    calcTimes = zeros(8, 1);
     calc_start_time = tic;
     centrDegree = centrality(G, 'degree');
     calcTimes(1) = toc(calc_start_time);
@@ -687,14 +857,30 @@ function centrality_colors(A, m)
     calc_start_time = tic;
     centrPageRank = centrality(G, 'pagerank');
     calcTimes(5) = toc(calc_start_time);
+    n = numnodes(G);
+    centrExpSub = zeros(n, 1);
+    centrResolvent = zeros(n, 1);
+    centrKatz = zeros(n, 1);
+    calc_start_time = tic;
+    [indici, valori] = exp_sub_centr(A, n);
+    centrExpSub(indici) = valori;
+    calcTimes(6) = toc(calc_start_time);
+    calc_start_time = tic;
+    [indici, valori] = res_sub_centr(A, n);
+    centrResolvent(indici) = valori;
+    calcTimes(7) = toc(calc_start_time);
+    calc_start_time = tic;
+    [indici, valori] = katz_centr(A, n, 'linear');
+    centrKatz(indici) = valori;
+    calcTimes(8) = toc(calc_start_time);
 
     % Inizializza una cell array per memorizzare i risultati
-    results = cell(5, 4); % Aggiunta di una colonna per i valori dei nodi migliori
+    results = cell(8, 4); % Aggiunta di una colonna per i valori dei nodi migliori
     
     % Funzione per plottare il grafo e evidenziare i top m nodi
     function plotAndHighlight(graph, centralityValues, subplotIndex, numTopNodes, titleText)
         subplot_start_time = tic; % Inizia la misurazione del tempo per il subplot
-        subplot(2, 3, subplotIndex);
+        subplot(2, 4, subplotIndex);
         p = plot(graph, 'MarkerSize', 4);
         p.NodeCData = centralityValues;
         colormap turbo;
@@ -716,7 +902,7 @@ function centrality_colors(A, m)
         results{subplotIndex, 4} = toc(subplot_start_time); % Tempo impiegato per il disegno
         
         % Stampa il tempo di calcolo di questa centralità sotto il subplot
-        subplot(2, 3, subplotIndex);
+        subplot(2, 4, subplotIndex);
         text(0.5, -0.15, sprintf('Time: %.4f sec', calcTimes(subplotIndex)), 'Units', 'normalized', 'HorizontalAlignment', 'center');
     end
 
@@ -727,6 +913,9 @@ function centrality_colors(A, m)
     plotAndHighlight(G, centrBetweenness, 3, m, 'Betweenness Centrality');
     plotAndHighlight(G, centrEigenvector, 4, m, 'Eigenvector Centrality');
     plotAndHighlight(G, centrPageRank, 5, m, 'PageRank Centrality');
+    plotAndHighlight(G, centrExpSub, 6, m, 'Exp Subgraph Centrality');
+    plotAndHighlight(G, centrResolvent, 7, m, 'Resolvent Centrality');
+    plotAndHighlight(G, centrKatz, 8, m, 'Katz Centrality');
 
     % Visualizzazione del tempo totale e stampa della tabella
     total_end_time = toc(total_start_time);
@@ -734,7 +923,7 @@ function centrality_colors(A, m)
     fprintf('-------------------------------------------------------------\n');
     fprintf('%-25s %-15s %-15s %-15s\n', 'Centralità', 'Nodi Migliori', 'Tempo Disegno', 'Tempo Calcolo');
     fprintf('-------------------------------------------------------------\n');
-    for i = 1:5
+    for i = 1:8
         centralityName = results{i, 1};
         topNodes = results{i, 2};
         elapsedTime = results{i, 4};
@@ -748,7 +937,7 @@ function centrality_colors(A, m)
     fprintf('-------------------------------------------------------------\n');
     fprintf('%-25s %-15s\n', 'Centralità', 'Valori');
     fprintf('-------------------------------------------------------------\n');
-    for i = 1:5
+    for i = 1:8
         centralityName = results{i, 1};
         topValues = results{i, 3};
         topValuesStr = strjoin(arrayfun(@(x) sprintf('%.4f', x), topValues, 'UniformOutput', false), ', ');
@@ -759,5 +948,308 @@ function centrality_colors(A, m)
     fprintf('\nTempo totale: %.4f sec\n', total_end_time);
 end
 
+% Matrice a blocchi di una rete multilayer: sulla diagonale gli strati, fuori i nodi misti
+function A_multi = multi_adj(T)
+    n = size(T, 1); % Numero di nodi di ogni strato
+    M = size(T, 3); % Numero di strati
+    A_multi = zeros(M*n); % Il nodo i dello strato k ha indice i + (k-1)*n
+    attivo = false(n, M); % attivo(i, k): il nodo i ha almeno un collegamento nello strato k
 
+    for k = 1:M
+        idx = (k-1)*n + (1:n);
+        A_multi(idx, idx) = T(:, :, k);
+        attivo(:, k) = any(T(:, :, k), 2);
+    end
 
+    % Un nodo presente in due strati (fermata mista) collega le sue due copie
+    for k = 1:M-1
+        for l = k+1:M
+            for j = find(attivo(:, k) & attivo(:, l))'
+                A_multi((k-1)*n + j, (l-1)*n + j) = 1;
+                A_multi((l-1)*n + j, (k-1)*n + j) = 1;
+            end
+        end
+    end
+end
+
+% Centralità di Katz su una rete multilayer
+function [i, val, copie] = multi_net(T, m)
+    n = size(T, 1);
+    M = size(T, 3);
+    A_multi = multi_adj(T);
+    [indici, valori] = katz_centr(A_multi, M*n, 'linear');
+    copie = zeros(n, M);
+    copie(indici) = valori; % copie(i, k): centralità del nodo i nello strato k
+    somma = sum(copie, 2); % Ogni nodo somma i valori delle sue copie
+
+    [sortedValues, sortedIndices] = sort(somma, 'descend');
+    i = sortedIndices(1:m);
+    val = sortedValues(1:m);
+end
+
+% Mostra gli strati in 3D e permette di studiarne uno alla volta
+function esplora_strati(T, B, topIndices, dimensioni, nomiStrati, nomiNodi, titolo)
+    n = size(T, 1);
+    M = size(T, 3);
+    scelto = 0; % 0 = tutti gli strati
+    disp('Linee continue: collegamenti dentro lo strato. Linee tratteggiate: collegamenti tra le copie dello stesso nodo.');
+    disp('In rosso i nodi più importanti, vuoti i nodi senza collegamenti in quello strato.');
+    figure;
+    while true
+        clf;
+        if scelto == 0
+            plot_layers(T, B, topIndices, dimensioni, nomiStrati, nomiNodi, 0);
+            set(gca, 'Position', [0.12 0.03 0.85 0.87]); % Il disegno occupa quasi tutta la finestra
+            title(titolo);
+        else
+            subplot(1, 2, 1);
+            plot_layers(T, B, topIndices, dimensioni, nomiStrati, nomiNodi, scelto);
+            % Lo stesso strato visto in piano, con i nodi nelle stesse posizioni
+            subplot(1, 2, 2);
+            angoli = 2*pi*(0:n-1)'/n + pi/2;
+            p = plot(graph(T(:, :, scelto)), 'XData', cos(angoli), 'YData', sin(angoli), 'NodeLabel', nomiNodi, 'LineWidth', 1.5, 'MarkerSize', 6);
+            highlight(p, topIndices, 'NodeColor', 'r', 'MarkerSize', 10);
+            axis equal off;
+            title(nomiStrati{scelto});
+        end
+        drawnow;
+
+        scelto = input(sprintf('Strato da evidenziare (da 1 a %d, 0 per tutti, Invio per tornare al menu): ', M));
+        while ~isempty(scelto) && (~isscalar(scelto) || scelto < 0 || scelto > M || scelto ~= floor(scelto))
+            fprintf('Numero non valido. Deve essere un intero compreso tra 0 e %d. Riprova.\n', M);
+            scelto = input('Strato da evidenziare (Invio per tornare al menu): ');
+        end
+        if isempty(scelto)
+            break;
+        end
+    end
+end
+
+% Disegna gli strati uno sopra l'altro: stessa posizione (x,y) per le copie dello stesso nodo
+% dimensioni(i, k) regola la grandezza del nodo i nello strato k, scelto > 0 mette in grigio gli altri strati
+function plot_layers(T, B, topIndices, dimensioni, nomiStrati, nomiNodi, scelto)
+    n = size(T, 1);
+    M = size(T, 3);
+    angoli = 2*pi*(0:n-1)'/n + pi/2;
+    x = cos(angoli);
+    y = sin(angoli);
+    colori = lines(M);
+    grigio = [0.8 0.8 0.8];
+    scala = min(1, 5/M); % Con molti strati nodi e linee sono più piccoli
+    if scelto > 0
+        scala = 0.6*scala; % Disegno più piccolo accanto allo strato visto in piano
+    end
+    dimensioni = (5 + 9*dimensioni / max(dimensioni(:)))*scala;
+    hold on;
+
+    % Collegamenti tra strati diversi: linee tratteggiate
+    [r, c] = find(triu(B));
+    for j = 1:length(r)
+        k = ceil(r(j)/n);
+        l = ceil(c(j)/n);
+        if k ~= l && (scelto == 0 || k == scelto || l == scelto) % Con uno strato scelto si vedono solo i suoi
+            nodo = r(j) - (k-1)*n;
+            nodo2 = c(j) - (l-1)*n;
+            t = linspace(0, 1, 20);
+            lato = 0.2*(l - k - 1)*sin(pi*t); % Se salta uno o più strati passa di lato
+            coloreLinea = [0.7 0.7 0.7];
+            spessore = 0.7;
+            if any(topIndices == nodo)
+                coloreLinea = [0.85 0.1 0.1]; % Copie di un nodo importante
+                spessore = 1.3;
+            end
+            plot3((1-t)*x(nodo) + t*x(nodo2) + lato, (1-t)*y(nodo) + t*y(nodo2), (1-t)*k + t*l, '--', 'Color', coloreLinea, 'LineWidth', spessore);
+        end
+    end
+
+    for k = 1:M
+        acceso = (scelto == 0 || scelto == k);
+        colore = grigio;
+        if acceso
+            colore = colori(k, :);
+        end
+
+        % Piano dello strato
+        patch(1.35*[-1 1 1 -1], 1.35*[-1 -1 1 1], k*ones(1, 4), colore, 'FaceAlpha', 0.12, 'EdgeColor', colore);
+        text(-1.35, 1.35, k, [nomiStrati{k} '  '], 'Color', colore, 'FontWeight', 'bold', 'HorizontalAlignment', 'right');
+
+        % Collegamenti dentro lo strato: linee continue
+        [r, c] = find(triu(T(:, :, k)));
+        for j = 1:length(r)
+            plot3([x(r(j)) x(c(j))], [y(r(j)) y(c(j))], [k k], '-', 'Color', colore, 'LineWidth', 1.8*scala);
+        end
+
+        % Nodi, con i più importanti in rosso
+        attivo = any(T(:, :, k), 2);
+        for j = 1:n
+            coloreNodo = colore;
+            if acceso && any(topIndices == j)
+                coloreNodo = [0.85 0.1 0.1];
+            end
+            interno = coloreNodo;
+            if ~attivo(j)
+                interno = 'w'; % Nodo senza collegamenti in questo strato
+            end
+            plot3(x(j), y(j), k, 'o', 'MarkerSize', dimensioni(j, k), 'MarkerFaceColor', interno, 'MarkerEdgeColor', coloreNodo, 'LineWidth', 1.2*scala);
+        end
+        if acceso
+            for j = 1:n
+                lato = 'top'; % Etichetta sotto i nodi davanti e sopra quelli dietro
+                if y(j) > 0
+                    lato = 'bottom';
+                end
+                text(1.2*x(j), 1.2*y(j), k, nomiNodi{j}, 'HorizontalAlignment', 'center', 'VerticalAlignment', lato, 'FontSize', 8);
+            end
+        end
+    end
+
+    hold off;
+    axis off;
+    set(gca, 'SortMethod', 'childorder'); % Gli strati più alti si disegnano sopra gli altri
+    altezza = min(2.2, 0.55*M);
+    pbaspect([1 1 altezza]);
+    % L'inclinazione dipende dal numero di strati, così i piani non si coprono. Si può ruotare con il mouse
+    view(-12, min(28, atand(0.8*altezza / (M-1))));
+end
+
+% Hub e Authority con l'algoritmo HITS (metodo delle potenze)
+function [iHub, valHub, iAut, valAut] = hits_centr(A, m)
+    n = size(A, 1);
+    tol = 1e-10; % Tolleranza
+    x = ones(n, 1) / n; % Authority
+
+    for k = 1:10000
+        x0 = x; % Valore dell'iterazione precedente
+        y = A * x; % Un buon hub punta a buone authority
+        y = y / sum(y);
+        x = A' * y; % Una buona authority è puntata da buoni hub
+        x = x / sum(x);
+        if norm(x - x0, 1) < tol
+            break;
+        end
+    end
+
+    [sortedValues, sortedIndices] = sort(y, 'descend');
+    iHub = sortedIndices(1:m);
+    valHub = sortedValues(1:m);
+    [sortedValues, sortedIndices] = sort(x, 'descend');
+    iAut = sortedIndices(1:m);
+    valAut = sortedValues(1:m);
+end
+
+% Divisione della rete in due gruppi con il vettore di Fiedler
+function [gruppo, lambda2, cutSize, ordine] = fiedler_part(A, n1)
+    A = full(A);
+    n = size(A, 1);
+    L = diag(sum(A, 2)) - A; % Laplaciano L = D - A
+    [V, D] = eig(L);
+    [autovalori, pos] = sort(diag(D));
+    lambda2 = autovalori(2); % Connettività algebrica
+    [~, ordine] = sort(V(:, pos(2)), 'descend'); % Vettore di Fiedler ordinato
+
+    % Si provano le due divisioni (n1 nodi nel primo o nel secondo gruppo) e si tiene il taglio minore
+    s1 = -ones(n, 1);
+    s1(ordine(1:n1)) = 1;
+    s2 = -ones(n, 1);
+    s2(ordine(1:n-n1)) = 1;
+    R1 = s1' * L * s1 / 4;
+    R2 = s2' * L * s2 / 4;
+    if R1 <= R2
+        gruppo = (s1 == 1);
+        cutSize = R1;
+    else
+        gruppo = (s2 == 1);
+        cutSize = R2;
+    end
+end
+
+% Quadratura di Gauss e di Gauss-Radau per l'elemento (node,node) di expm(A)
+function [gauss, radau] = quad_exp(A, node)
+    n = size(A, 1);
+    kmax = min(n, 15); % Numero massimo di passi di Lanczos
+    b = full(max(sum(A, 2))); % Per Gershgorin nessun autovalore supera il grado massimo
+    tol = 1e-10;
+    u = zeros(n, 1);
+    u(node) = 1; % Vettore iniziale
+    uprec = zeros(n, 1);
+    betaa = 0;
+    J = [];
+    gauss = [];
+    radau = [];
+
+    for k = 1:kmax
+        utilde = A * u - betaa * uprec;
+        alfa = u' * utilde;
+        utilde = utilde - alfa * u;
+        if k > 1
+            J(k-1, k) = betaa;
+            J(k, k-1) = betaa;
+        end
+        J(k, k) = alfa;
+        betaa = norm(utilde);
+        E = expm(J);
+        gauss(k) = E(1, 1); % Gauss: valore per difetto
+
+        if betaa < tol
+            radau(k) = gauss(k); % Breakdown: il valore è già esatto
+            break;
+        end
+
+        % Gauss-Radau: si aggiunge a J una riga scelta in modo che b sia un suo autovalore
+        ek = zeros(k, 1);
+        ek(k) = 1;
+        delta = (J - b * eye(k)) \ (betaa^2 * ek);
+        JR = [J, betaa * ek; betaa * ek', b + delta(k)];
+        E = expm(JR);
+        radau(k) = E(1, 1); % Gauss-Radau in b: valore per eccesso
+
+        uprec = u;
+        u = utilde / betaa;
+    end
+end
+
+% Proprietà generali della rete
+function net_props(G, A)
+    A = full(A);
+    n = numnodes(G);
+    gradi = sum(A, 2);
+    E = full(incidence(G)); % Matrice di incidenza: +1 e -1 agli estremi di ogni arco
+    L = diag(gradi) - A; % Laplaciano
+    autovalori = sort(eig(L));
+    componenti = conncomp(G);
+    numComp = max(componenti);
+
+    % La rete è bipartita se si colora con due colori senza archi tra nodi dello stesso colore
+    colore = zeros(1, n);
+    for c = 1:numComp
+        nodi = find(componenti == c);
+        colore(nodi) = mod(distances(G, nodi(1), nodi), 2);
+    end
+    [r, c] = find(triu(A));
+    bipartita = ~any(colore(r) == colore(c));
+    risposta = {'no', 'si'};
+
+    fprintf('\nProprietà della rete:\n');
+    fprintf('Grado medio: %.2f, minimo %d, massimo %d\n', mean(gradi), min(gradi), max(gradi));
+    fprintf('Componenti connesse: %d\n', numComp);
+    fprintf('Connessa: %s\n', risposta{(numComp == 1) + 1});
+    fprintf('Albero: %s\n', risposta{(numComp == 1 && numedges(G) == n-1) + 1});
+    fprintf('Bipartita: %s\n', risposta{bipartita + 1});
+    fprintf('Triangoli: %d\n', round(trace(A^3) / 6)); % A^k conta i cammini (walk) di lunghezza k
+    fprintf('Raggio spettrale di A: %.4f\n', max(abs(eig(A))));
+    fprintf('Connettività algebrica (secondo autovalore di L): %.4f\n', abs(autovalori(2)));
+    fprintf('Differenza massima tra L = D - A ed E*E'': %g\n', max(max(abs(L - E*E'))));
+
+    subplot(2, 2, 1);
+    spy(A);
+    title('Matrice di adiacenza');
+    subplot(2, 2, 2);
+    spy(E);
+    title('Matrice di incidenza');
+    subplot(2, 2, 3);
+    histogram(gradi, 'BinMethod', 'integers');
+    title('Distribuzione dei gradi');
+    subplot(2, 2, 4);
+    plot(autovalori, '.-');
+    title('Autovalori del Laplaciano');
+end
